@@ -27,7 +27,7 @@ from typing import Any, Optional
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ---------------------------------------------------------------------------
 # Constantes de chemin
@@ -63,9 +63,11 @@ class PredictRequest(BaseModel):
     avg_session_minutes : float
         Durée moyenne de session en minutes (>= 0).
     plan_type : str
-        Type d’abonnement ("basic", "premium", etc.). Normalisé en minuscules.
+        Type d’abonnement ("basic", "premium", etc.). Normalisé en minuscules
+        et non vide.
     region : str
-        Région ("NA", "EU", "AF", "AS", ...). Normalisée en majuscules.
+        Région ("NA", "EU", "AF", "AS", ...). Normalisée en majuscules
+        et non vide.
     request_id : Optional[str]
         Identifiant de corrélation optionnel fourni par le client.
         Si absent ou vide, un UUID v4 est généré automatiquement.
@@ -77,6 +79,22 @@ class PredictRequest(BaseModel):
     plan_type: str
     region: str
     request_id: Optional[str] = None
+
+    @field_validator("plan_type")
+    @classmethod
+    def validate_plan_type(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if not cleaned:
+            raise ValueError("plan_type ne doit pas être vide.")
+        return cleaned
+
+    @field_validator("region")
+    @classmethod
+    def validate_region(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if not cleaned:
+            raise ValueError("region ne doit pas être vide.")
+        return cleaned
 
 
 # ---------------------------------------------------------------------------
@@ -196,9 +214,9 @@ def health() -> dict[str, Any]:
     Retour
     ------
     dict
-        - status : "ok" ou "error"
-        - current_model : nom du modèle courant (si OK)
-        - detail : message d'erreur (si error)
+- status : "ok" ou "error"
+- current_model : nom du modèle courant (si OK)
+- detail : message d'erreur (si error)
     """
     try:
         model_name = get_current_model_name()
@@ -213,11 +231,11 @@ def predict(req: PredictRequest) -> dict[str, Any]:
     Endpoint de prédiction de churn.
 
     Reçoit les features d’un client, applique le modèle courant et retourne :
-    - la prédiction binaire (0 = reste, 1 = churn),
-    - la probabilité de churn,
-    - la latence d'inférence en millisecondes,
-    - le nom du modèle utilisé,
-    - l'identifiant de requête (fourni ou généré automatiquement).
+- la prédiction binaire (0 = reste, 1 = churn),
+- la probabilité de churn,
+- la latence d'inférence en millisecondes,
+- le nom du modèle utilisé,
+- l'identifiant de requête (fourni ou généré automatiquement).
 
     Paramètres
     ----------
@@ -232,8 +250,8 @@ def predict(req: PredictRequest) -> dict[str, Any]:
     Exceptions
     ----------
     HTTPException
-        - 500 si le modèle ne peut pas être chargé,
-        - 400 si une erreur survient lors de la prédiction.
+- 500 si le modèle ne peut pas être chargé,
+- 400 si une erreur survient lors de la prédiction.
     """
     try:
         model_name, model = load_model_if_needed()
@@ -242,13 +260,13 @@ def predict(req: PredictRequest) -> dict[str, Any]:
 
     request_id = resolve_request_id(req.request_id)
 
-    # Normalisation minimale côté API (cohérente avec le prétraitement)
+    # Valeurs déjà validées et normalisées par Pydantic
     features = {
         "tenure_months": req.tenure_months,
         "num_complaints": req.num_complaints,
         "avg_session_minutes": req.avg_session_minutes,
-        "plan_type": req.plan_type.strip().lower(),
-        "region": req.region.strip().upper(),
+        "plan_type": req.plan_type,
+        "region": req.region,
     }
 
     X_df = pd.DataFrame([features])
