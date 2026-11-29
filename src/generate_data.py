@@ -21,7 +21,7 @@ Il est pensé comme point de départ pour un lab MLOps :
 - génération déterministe grâce à une graine pseudo-aléatoire.
 """
 
-
+#aaaa
 # ---------------------------------------------------------------------------
 # Constantes de chemin
 # ---------------------------------------------------------------------------
