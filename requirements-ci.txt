@@ -1,0 +1,6 @@
+# Dépendances du pipeline DVC, compatibles avec Python 3.11.
+dvc==3.67.1
+numpy==2.2.6
+pandas==2.2.3
+scikit-learn==1.7.2
+joblib==1.5.2

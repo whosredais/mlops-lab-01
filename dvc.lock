@@ -51,11 +51,11 @@ stages:
       nfiles: 3
     - path: models/candidate.joblib
       hash: md5
-      md5: 64fd773c0404382dd08098471333eacb
-      size: 3601
+      md5: 711a61d8f5eb44b4b1129e62e12cf3e1
+      size: 3633
     - path: registry/candidate.json
       hash: md5
-      md5: 49aab9410328f389203f3acc335706a3
+      md5: b07922fb3e4ababfb6c6d07a5429da43
       size: 836
     - path: registry/train_stats.json
       hash: md5
@@ -70,11 +70,11 @@ stages:
       size: 7038
     - path: models/candidate.joblib
       hash: md5
-      md5: 64fd773c0404382dd08098471333eacb
-      size: 3601
+      md5: 711a61d8f5eb44b4b1129e62e12cf3e1
+      size: 3633
     - path: registry/candidate.json
       hash: md5
-      md5: 49aab9410328f389203f3acc335706a3
+      md5: b07922fb3e4ababfb6c6d07a5429da43
       size: 836
     - path: src/evaluate.py
       hash: md5
@@ -87,5 +87,5 @@ stages:
     outs:
     - path: reports/metrics.json
       hash: md5
-      md5: 48ecaec414286f435b519ae339a7e2c6
+      md5: 109e3b4ef57ad7ca1d914246b9e83f0a
       size: 653
