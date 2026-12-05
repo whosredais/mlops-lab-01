@@ -99,3 +99,9 @@ mais les identifiants et dates des entraînements changent à chaque exécution.
 L'API du lab initial garde son seuil fixe de 0,50 ; le rapport ML utilise le
 seuil choisi sur validation. Ce TP porte sur l'automatisation de la validation
 et une livraison simulée, sans modifier cette API.
+
+## Expérience de branche feature
+
+Le commit de `feature/ci-experiment` vérifie que seul le job `ci` s'exécute
+sur une branche de fonctionnalité. La validation ML est réservée aux pushes
+sur `develop`, `release/**` et `main` ; la livraison reste réservée à `main`.
