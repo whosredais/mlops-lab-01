@@ -1,9 +1,8 @@
 * text=auto
 *.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
 *.md text eol=lf
-*.json text eol=lf
-# Préserver les octets des artefacts liés par des empreintes SHA-256.
-data/** -text
-registry/** -text
-reports/metrics.json -text
+*.txt text eol=lf
+dvc.lock text eol=lf
 *.joblib binary

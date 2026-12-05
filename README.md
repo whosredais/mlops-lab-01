@@ -1,147 +1,107 @@
-# Lab 1 — Du notebook au mini-système production-ready
+# Projet MLOps — Churn client et CI/CD GitFlow
 
-Mini-projet MLOps de prédiction du **churn client** : génération de données synthétiques, préparation, entraînement, évaluation, registre local de modèles, API FastAPI, détection de dérive et rollback.
+Ce dépôt prolonge les labs de modèle de churn et de versionnement DVC avec
+le **Lab 4 : pipeline CI/CD complet**. Les cinq variables sont l'ancienneté,
+le nombre de réclamations, la durée moyenne de session, l'abonnement et la région.
 
-Lab du cours : [MLIAEdu — Lab 1](https://mliaedu.toubkalit.com/student/courses/41/labs/282).
+## Installation et pipeline
 
-## Objectif
-
-À partir de cinq caractéristiques d'un client, estimer sa probabilité de départ : `0` signifie qu'il reste et `1` qu'il quitte le service. Le projet illustre le cycle de vie d'un modèle au-delà de son entraînement.
-
-| Variable | Description |
-| --- | --- |
-| `tenure_months` | Ancienneté en mois |
-| `num_complaints` | Nombre de réclamations |
-| `avg_session_minutes` | Durée moyenne d'une session |
-| `plan_type` | Abonnement `basic` ou `premium` |
-| `region` | Région `NA`, `EU`, `AF` ou `AS` |
-
-## Structure
-
-```text
-mlops-lab-01/
-├── src/
-│   ├── generate_data.py   # Génération reproductible de 1 200 clients
-│   ├── prepare_data.py    # Nettoyage et contrôles qualité
-│   ├── pipeline_utils.py  # Chemins, JSON et empreintes SHA-256
-│   ├── train.py           # Pipeline sklearn et choix du seuil sur validation
-│   ├── evaluate.py        # Évaluation sur le test réservé
-│   ├── register.py        # Quality gate et activation d'une version
-│   ├── api.py             # Service de prédiction FastAPI
-│   ├── monitor_drift.py   # Surveillance des variables numériques
-│   └── rollback.py        # Retour à un modèle accepté précédent
-├── data/                  # CSV bruts, nettoyés et splits
-├── models/                # Candidat et modèles sauvegardés (.joblib)
-├── registry/              # Métadonnées, historique et pointeur actif
-├── reports/               # Métriques et compte rendu de vérification
-├── logs/                  # Logs générés localement (exclus de Git)
-└── requirements.txt
-```
-
-Les données incluses sont synthétiques. Les modèles et les rapports du travail réalisé sont conservés pour permettre l'inspection du résultat. L'environnement virtuel et les secrets ne sont pas versionnés.
-
-## Installation
-
-Environnement vérifié : **Python 3.13.5**, scikit-learn **1.7.2**. Les modèles fournis ont été entraînés avec scikit-learn 1.7.2 ; utiliser la même version pour les recharger.
+Python **3.11** est utilisé par GitHub Actions. Depuis la racine du dépôt :
 
 ```powershell
-git clone https://github.com/whosredais/mlops-lab-01.git
-cd mlops-lab-01
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-ci.txt
+.\.venv\Scripts\python.exe -m dvc dag
+.\.venv\Scripts\python.exe -m dvc repro
+$env:F1_THRESHOLD = '0.70'
+.\.venv\Scripts\python.exe src/check_quality_gate.py
 ```
 
-Sous Linux/macOS, remplacer `.\.venv\Scripts\python.exe` par `./.venv/bin/python` dans les commandes suivantes.
+Sous Linux/macOS, utiliser `.venv/bin/python` et `export F1_THRESHOLD=0.70`.
+Le pipeline DVC enchaîne `generate → prepare → train → evaluate`. Toutes les
+données sont synthétiques et régénérées à partir du code : aucun stockage DVC
+distant ni fichier de données privé n'est nécessaire au runner.
 
-## Rejouer le pipeline
+Le modèle est une régression logistique précédée d'une standardisation et d'un
+encodage des catégories. Le découpage contient 720 lignes d'entraînement,
+180 de validation et 300 de test. Le seuil de décision est choisi sur validation ;
+le F1 du test doit atteindre 0,70 pour autoriser la publication des artefacts.
+Le gate rejette aussi les métriques absentes, non numériques ou non finies.
 
-Depuis la racine du dépôt :
+## Configuration GitHub du TP
 
-```powershell
-.\.venv\Scripts\python.exe src/generate_data.py
-.\.venv\Scripts\python.exe src/prepare_data.py
-.\.venv\Scripts\python.exe src/train.py --version v3 --seed 42
-.\.venv\Scripts\python.exe src/evaluate.py
-.\.venv\Scripts\python.exe src/register.py --gate-f1 0.70
-```
+Dans **Settings → Secrets and variables → Actions** :
 
-Ces commandes régénèrent les données, le candidat et les rapports locaux. Un entraînement crée un nouvel identifiant d'exécution. Le registre n'active le candidat que si **F1 ≥ 0,70** et **F1 > F1 de la classe majoritaire**. Un refus laisse le modèle actif inchangé et renvoie un code de sortie non nul.
+| Type | Nom | Valeur / usage |
+| --- | --- | --- |
+| Variable | `PY_VERSION` | `3.11` |
+| Variable | `F1_GATE_THRESHOLD` | `0.70` |
+| Variable | `APP_ENV` | `staging` |
+| Secret | `DEMO_SECRET` | Valeur fictive du cours, jamais imprimée ni utilisée par le workflow |
 
-Le pipeline applique `StandardScaler` aux variables numériques, `OneHotEncoder(handle_unknown="ignore")` aux catégories et une `LogisticRegression`. Le découpage stratifié contient **720 lignes d'entraînement, 180 de validation et 300 de test**. Le seuil est choisi sur la validation ; l'évaluation finale utilise le test sans réentraînement.
+Dans **Settings → Environments**, créer `staging`. Aucun serveur, token réel,
+déploiement réseau ni accès SSH n'est utilisé.
 
-Les empreintes SHA-256 relient le candidat, ses métadonnées et le jeu de test. Un rapport périmé ou incohérent est rejeté avant la promotion.
+## Workflow et GitFlow
 
-## Résultats fournis
+Le fichier [.github/workflows/mlops-ci-cd.yml](.github/workflows/mlops-ci-cd.yml)
+contient trois jobs dépendants : `ci → ml_validation → cd`.
 
-Source : `reports/metrics.json` et `registry/current_model.json`.
+| Événement | `ci` | `ml_validation` | `cd` |
+| --- | --- | --- | --- |
+| Push `feature/**` ou `hotfix/**` | Oui | Ignoré | Ignoré |
+| Push `develop` ou `release/**` | Oui | Après réussite de CI | Ignoré |
+| Push `main` | Oui | Après réussite de CI | Après validation ML, environnement `staging` |
+| Pull request vers `develop` ou `main` | Oui | Ignoré | Ignoré |
+| Lancement manuel | Oui | Après réussite de CI | Ignoré |
+| Publication d'un tag | Aucun déclenchement | — | — |
 
-| Mesure sur le test | Valeur |
-| --- | ---: |
-| Seuil choisi sur validation | 0,31 |
-| Accuracy | 0,5933 |
-| Précision | 0,5736 |
-| Rappel | 0,9250 |
-| F1 | 0,7081 |
-| F1 au seuil 0,50 | 0,6790 |
-| F1 de la classe majoritaire | 0,6957 |
+`ci` installe les dépendances et compile les scripts. `ml_validation` reproduit
+le DAG DVC, applique le gate et conserve un artefact `ml-artifacts` pendant
+30 jours. `cd` télécharge le candidat et les métriques du même run réussi et
+simule une livraison. Il ne met pas à jour le registre local du poste étudiant.
+Le cache pip accélère l'installation ; l'artefact ML transporte les résultats
+validés entre les jobs. Ce sont deux mécanismes distincts.
 
-Le candidat passe le gate de 0,70. Son rappel est élevé, avec de nombreuses fausses alertes et un gain de F1 modeste par rapport à la référence. Les versions `v1` et `v2` fournies ont des identifiants distincts mais la même empreinte de modèle ; `v2` est active dans le registre livré.
+Branches permanentes : `main` (stable), `develop` (intégration).
+Le scénario du TP passe par `feature/ci-experiment`, puis une branche
+`release/1.3.0` fusionnée vers `main` après vérification des contrôles.
 
-## Démarrer et appeler l'API
+## Questions du TP
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn api:app --app-dir src --host 127.0.0.1 --port 8000
-```
+1. Un dépôt local contient les fichiers et l'historique sur le poste ; le dépôt
+   distant sur GitHub permet le partage et exécute les workflows.
+2. `develop` rassemble les évolutions avant leur stabilisation sur `main`.
+3. `git push -u origin develop` publie la branche et configure son suivi distant.
+4. Le seuil F1 est une configuration non confidentielle ; une vraie clé SSH ou
+   un token doit être conservé comme secret pour limiter sa divulgation.
+5. Une branche représente une ligne de développement du code ; un environnement
+   désigne une cible de livraison avec ses variables et règles de protection.
+6. Le workflow est d'abord committé sur `develop` pour valider son intégration
+   avant d'atteindre `main`.
+7. `cd` est ignoré sur `feature/**` car sa condition exige un push sur `main`.
+8. `needs: ci` impose l'ordre et bloque la validation ML si CI échoue.
+9. Si F1 est inférieur au seuil, le job ML échoue ; les artefacts ne sont pas
+   publiés et le job de livraison ne s'exécute pas.
+10. `release/**` prépare une version stable et reproduit donc le pipeline ML,
+    alors que `feature/**` reçoit le contrôle rapide de syntaxe.
+11. Les corrections de release doivent revenir dans `develop` pour être
+    conservées dans les développements suivants. Sans différence, une nouvelle
+    fusion n'est pas nécessaire.
+12. Une approbation avant production se configure avec les reviewers requis
+    dans les règles de protection d'un environnement, si l'offre GitHub le permet.
 
-- Documentation interactive : <http://127.0.0.1:8000/docs>
-- État : `GET /health`
-- Prédiction : `POST /predict`
+## Limites
 
-Dans un autre terminal PowerShell :
+Le F1 attendu est proche de 0,7081, avec un rappel élevé et un gain modeste sur
+la classe majoritaire. Le seed rend les données et le découpage reproductibles,
+mais les identifiants et dates des entraînements changent à chaque exécution.
+L'API du lab initial garde son seuil fixe de 0,50 ; le rapport ML utilise le
+seuil choisi sur validation. Ce TP porte sur l'automatisation de la validation
+et une livraison simulée, sans modifier cette API.
 
-```powershell
-Invoke-RestMethod -Uri 'http://127.0.0.1:8000/health'
+## Expérience de branche feature
 
-$body = @{
-    tenure_months = 6
-    num_complaints = 3
-    avg_session_minutes = 12.5
-    plan_type = 'basic'
-    region = 'AF'
-    request_id = 'demo-001'
-} | ConvertTo-Json
-
-Invoke-RestMethod -Uri 'http://127.0.0.1:8000/predict' -Method Post -ContentType 'application/json' -Body $body
-```
-
-La réponse contient la probabilité, la prédiction, la version du modèle, les variables normalisées, l'identifiant de requête et la latence d'inférence. Chaque appel à `/predict` ajoute une ligne JSON dans `logs/predictions.log`. Le modèle est chargé à nouveau lorsque le nom du fichier actif change.
-
-## Surveillance et rollback
-
-Après quelques appels à l'API :
-
-```powershell
-.\.venv\Scripts\python.exe src/monitor_drift.py
-```
-
-Le script analyse au maximum les 200 dernières requêtes. Pour chacune des trois variables numériques, il calcule `abs(moyenne_récente - moyenne_entraînement) / écart_type_entraînement`. Une valeur supérieure ou égale à 2,5 déclenche une alerte. Le branchement vers un service externe est simulé ; aucune alerte réseau n'est envoyée par ce script.
-
-Pour revenir au modèle accepté précédent :
-
-```powershell
-.\.venv\Scripts\python.exe src/rollback.py
-```
-
-Le rollback restaure le pointeur actif, l'alias `models/model.joblib`, les métadonnées et les statistiques du scaler. Une version précise peut être choisie avec `--target` suivi du nom exact d'un fichier modèle accepté figurant dans `registry/metadata.json`.
-
-## Limites connues de cette version du lab
-
-- L'API applique actuellement un seuil fixe de **0,50**, tandis que l'évaluation utilise **0,31**. Ses décisions ne correspondent donc pas au point de fonctionnement du rapport principal ; une amélioration consiste à charger le seuil depuis les métadonnées du modèle actif.
-- `/health` vérifie le pointeur de registre, sans charger le modèle pour vérifier une inférence réelle.
-- `train.py` écrit les statistiques de surveillance dès l'entraînement du candidat. Si un futur candidat est refusé, ces statistiques peuvent différer de celles du modèle actif.
-- La détection de dérive porte sur les moyennes numériques et ne mesure pas une baisse réelle de performance. Les anciens logs ne sont pas filtrés par version du modèle.
-- Le registre est local. Ce prototype pédagogique ne comprend pas de déploiement distant, d'authentification API ni d'automatisation CI/CD.
-
-## Vérification du dépôt
-
-Le compte rendu `reports/verification.md` précise les vérifications effectuées sur une copie isolée, afin de préserver les modèles et les résultats du lab fournis ici.
+Le commit de `feature/ci-experiment` vérifie que seul le job `ci` s'exécute
+sur une branche de fonctionnalité. La validation ML est réservée aux pushes
+sur `develop`, `release/**` et `main` ; la livraison reste réservée à `main`.

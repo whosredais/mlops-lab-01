@@ -1,23 +1,10 @@
-# Environnements Python et caches
-.venv/
-venv/
 venv_mlops/
+.venv/
 __pycache__/
-*.py[cod]
-.pytest_cache/
-
-# Configuration locale et secrets
+*.pyc
 .env
+logs/
+.pytest_cache/
 .env.*
-!.env.example
-*.pem
-*.key
 .vscode/
 .idea/
-
-# Journaux générés par l'API
-logs/*.log
-
-# Fichiers système
-.DS_Store
-Thumbs.db
