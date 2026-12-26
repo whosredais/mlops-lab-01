@@ -1,0 +1,17 @@
+.git
+.dvc
+.github
+.venv
+venv
+venv_mlops
+**/__pycache__
+.pytest_cache
+.env
+.env.*
+**/*.pem
+**/*.key
+*.zip
+*.tar
+logs/*.log
+proofs
+reports/verification.md
